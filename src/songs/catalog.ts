@@ -613,6 +613,34 @@ export const SONG_CATALOG: readonly SongDefinition[] = [
   buildHypernovaOverdrive(),
 ];
 
+const customSongs: SongDefinition[] = [];
+
+export function getAllSongs(): SongDefinition[] {
+  return [...customSongs, ...SONG_CATALOG];
+}
+
+export function addCustomSong(song: SongDefinition): void {
+  const existingIdx = customSongs.findIndex((s) => s.id === song.id);
+  if (existingIdx >= 0) {
+    customSongs[existingIdx] = song;
+  } else {
+    customSongs.unshift(song);
+  }
+}
+
+export function removeCustomSong(songId: string): boolean {
+  const idx = customSongs.findIndex((s) => s.id === songId);
+  if (idx >= 0) {
+    customSongs.splice(idx, 1);
+    return true;
+  }
+  return false;
+}
+
+export function findSongById(songId: string): SongDefinition | undefined {
+  return customSongs.find((s) => s.id === songId) ?? SONG_CATALOG.find((s) => s.id === songId);
+}
+
 /**
  * Generates a playable Amplitude-style SongChart from a SongDefinition and Difficulty.
  * Groups notes into 2-bar (8-beat) capturable phrases per track, with deterministic
@@ -622,7 +650,10 @@ export function buildSongChart(song: SongDefinition, difficulty: Difficulty): So
   const secPerBeat = 60 / song.bpm;
   const secPerStep = secPerBeat / 4; // 16th note
   const totalPhrases = Math.floor(song.totalBars / 2);
-  const durationSec = song.totalBars * 4 * secPerBeat;
+  const offsetSec = song.importedAudio?.downbeatOffsetSec ?? 0;
+  const durationSec = song.importedAudio
+    ? Math.max(song.importedAudio.durationSec, song.totalBars * 4 * secPerBeat + offsetSec)
+    : song.totalBars * 4 * secPerBeat;
 
   const notes: ChartNote[] = [];
   const phrases: PhraseInfo[][] = Array.from({ length: 6 }, () => []);
@@ -660,8 +691,8 @@ export function buildSongChart(song: SongDefinition, difficulty: Difficulty): So
         phraseIndex: p,
         startBeat,
         endBeat,
-        startSec: startBeat * secPerBeat,
-        endSec: endBeat * secPerBeat,
+        startSec: startBeat * secPerBeat + offsetSec,
+        endSec: endBeat * secPerBeat + offsetSec,
         noteIds: [],
         isPowerUp,
         powerUpType,
@@ -715,7 +746,7 @@ export function buildSongChart(song: SongDefinition, difficulty: Difficulty): So
 
       for (const ev of chosen) {
         const beat = ev.step / 4;
-        const timeSec = ev.step * secPerStep;
+        const timeSec = ev.step * secPerStep + offsetSec;
         const isHold = ev.durationSteps >= 4 && difficulty !== 'chill' && stemId !== 'drums';
         const durationSec = isHold ? Math.min(ev.durationSteps * secPerStep * 0.8, secPerBeat * 1.5) : 0;
 

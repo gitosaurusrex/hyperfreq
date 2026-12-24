@@ -44,6 +44,8 @@ export class SynthEngine {
   private masterVolume = 0.8;
   private sfxVolume = 0.75;
   private schedulerTimer: number | null = null;
+  private activeBufferSources: AudioBufferSourceNode[] = [];
+  private activeExtraNodes: AudioNode[] = [];
 
   public async ensureContext(): Promise<AudioContext> {
     if (!this.ctx) {
@@ -145,6 +147,106 @@ export class SynthEngine {
   public setSpeedFactor(factor: number): void {
     this.advanceSongClock();
     this.speedFactor = Math.max(0.5, Math.min(1.5, factor));
+    if (this.ctx && this.activeBufferSources.length > 0) {
+      const now = this.ctx.currentTime;
+      for (const src of this.activeBufferSources) {
+        src.playbackRate.setTargetAtTime(this.speedFactor, now, 0.04);
+      }
+    }
+  }
+
+  private stopImportedSources(): void {
+    for (const src of this.activeBufferSources) {
+      try {
+        src.stop();
+      } catch {
+        // Ignore already-stopped nodes
+      }
+      try {
+        src.disconnect();
+      } catch {
+        // Ignore
+      }
+    }
+    this.activeBufferSources = [];
+    for (const node of this.activeExtraNodes) {
+      try {
+        node.disconnect();
+      } catch {
+        // Ignore
+      }
+    }
+    this.activeExtraNodes = [];
+  }
+
+  private spawnImportedSources(song: SongDefinition, fromSongClockSec: number): void {
+    if (!this.ctx || !song.importedAudio || !this.compressor) return;
+    this.stopImportedSources();
+
+    const ctx = this.ctx;
+    const imported = song.importedAudio;
+    const now = ctx.currentTime;
+    const startWhen = fromSongClockSec < 0 ? now + Math.abs(fromSongClockSec) / this.speedFactor : now + 0.01;
+    const offsetSec = fromSongClockSec < 0 ? 0 : fromSongClockSec;
+
+    if (imported.mode === 'stems') {
+      for (let t = 0; t < STEMS.length; t++) {
+        const stemId = STEMS[t].id;
+        const buf = imported.buffers[stemId];
+        if (!buf || offsetSec >= buf.duration) continue;
+
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.setValueAtTime(this.speedFactor, now);
+        src.connect(this.stemBuses[t].filter);
+        src.start(startWhen, offsetSec);
+        this.activeBufferSources.push(src);
+      }
+    } else if (imported.masterBuffer && offsetSec < imported.masterBuffer.duration) {
+      // Single-stereo split: subtle foundation bed + 6 frequency-band stem buses
+      const bedSrc = ctx.createBufferSource();
+      bedSrc.buffer = imported.masterBuffer;
+      bedSrc.playbackRate.setValueAtTime(this.speedFactor, now);
+      const bedGain = ctx.createGain();
+      bedGain.gain.value = 0.28;
+      bedSrc.connect(bedGain);
+      bedGain.connect(this.compressor);
+      bedSrc.start(startWhen, offsetSec);
+      this.activeBufferSources.push(bedSrc);
+      this.activeExtraNodes.push(bedGain);
+
+      const bandConfigs: Array<{ type: BiquadFilterType; freq: number; q: number; gainBoost: number }> = [
+        { type: 'lowpass', freq: 210, q: 0.9, gainBoost: 0.95 }, // drums/sub
+        { type: 'bandpass', freq: 220, q: 1.2, gainBoost: 1.1 }, // bass
+        { type: 'bandpass', freq: 640, q: 1.0, gainBoost: 1.05 }, // synth
+        { type: 'bandpass', freq: 1800, q: 1.2, gainBoost: 1.1 }, // lead
+        { type: 'highpass', freq: 3400, q: 0.8, gainBoost: 0.95 }, // arp/air
+        { type: 'bandpass', freq: 1250, q: 1.4, gainBoost: 1.1 }, // vox
+      ];
+
+      for (let t = 0; t < 6; t++) {
+        const cfg = bandConfigs[t];
+        const src = ctx.createBufferSource();
+        src.buffer = imported.masterBuffer;
+        src.playbackRate.setValueAtTime(this.speedFactor, now);
+
+        const eq = ctx.createBiquadFilter();
+        eq.type = cfg.type;
+        eq.frequency.value = cfg.freq;
+        eq.Q.value = cfg.q;
+
+        const boost = ctx.createGain();
+        boost.gain.value = cfg.gainBoost;
+
+        src.connect(eq);
+        eq.connect(boost);
+        boost.connect(this.stemBuses[t].filter);
+        src.start(startWhen, offsetSec);
+
+        this.activeBufferSources.push(src);
+        this.activeExtraNodes.push(eq, boost);
+      }
+    }
   }
 
   public async startSong(song: SongDefinition, leadInSec = 1.6): Promise<void> {
@@ -170,8 +272,12 @@ export class SynthEngine {
       this.setStemState(i, i === 0, true);
     }
 
-    this.scheduleAhead();
-    this.schedulerTimer = window.setInterval(() => this.scheduleAhead(), 25);
+    if (song.importedAudio) {
+      this.spawnImportedSources(song, this.songClockSec);
+    } else {
+      this.scheduleAhead();
+      this.schedulerTimer = window.setInterval(() => this.scheduleAhead(), 25);
+    }
   }
 
   public pause(): void {
@@ -182,6 +288,7 @@ export class SynthEngine {
       clearInterval(this.schedulerTimer);
       this.schedulerTimer = null;
     }
+    this.stopImportedSources();
     if (this.ctx && this.masterGain) {
       this.masterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.02);
     }
@@ -195,8 +302,12 @@ export class SynthEngine {
     if (this.masterGain) {
       this.masterGain.gain.setTargetAtTime(this.masterVolume, ctx.currentTime, 0.03);
     }
-    this.scheduleAhead();
-    this.schedulerTimer = window.setInterval(() => this.scheduleAhead(), 25);
+    if (this.currentSong?.importedAudio) {
+      this.spawnImportedSources(this.currentSong, this.songClockSec);
+    } else {
+      this.scheduleAhead();
+      this.schedulerTimer = window.setInterval(() => this.scheduleAhead(), 25);
+    }
   }
 
   public stop(): void {
@@ -206,6 +317,7 @@ export class SynthEngine {
       clearInterval(this.schedulerTimer);
       this.schedulerTimer = null;
     }
+    this.stopImportedSources();
     if (this.ctx && this.masterGain) {
       this.masterGain.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.02);
     }

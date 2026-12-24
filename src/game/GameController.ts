@@ -1,6 +1,6 @@
 import { SynthEngine } from '../audio/SynthEngine';
 import { SceneRenderer } from '../engine/SceneRenderer';
-import { buildSongChart, SONG_CATALOG } from '../songs/catalog';
+import { buildSongChart, findSongById, SONG_CATALOG } from '../songs/catalog';
 import {
   ChartNote,
   CONTROL_PRESETS,
@@ -163,7 +163,7 @@ export class GameController {
   }
 
   public selectSong(songId: string): void {
-    const found = SONG_CATALOG.find((s) => s.id === songId);
+    const found = findSongById(songId);
     if (found) this.selectedSong = found;
   }
 

@@ -58,6 +58,14 @@
           <nav class="top-utility-nav" aria-label="Game tools">
             <button
               type="button"
+              class="btn btn-import-cta"
+              commandfor="import-dialog"
+              command="show-modal"
+            >
+              <span aria-hidden="true">＋</span> Import Flow Music
+            </button>
+            <button
+              type="button"
               class="btn btn-ghost"
               commandfor="controls-popover"
               command="toggle-popover"
@@ -95,7 +103,7 @@
           <section class="panel track-list-panel" aria-labelledby="select-track-heading">
             <div class="panel-header">
               <h2 id="select-track-heading">Select Transmission</h2>
-              <span class="badge-pill">4 Original Multi-Stem Tracks</span>
+              <span id="track-count-badge" class="badge-pill">4 Original + Flow Imports</span>
             </div>
             <ul id="song-list" class="song-list" role="list"></ul>
           </section>
@@ -647,6 +655,103 @@
       <footer class="dialog-footer">
         <button id="btn-results-menu" type="button" class="btn btn-ghost">Track Select</button>
         <button id="btn-results-replay" type="button" class="btn btn-primary">Play Again</button>
+      </footer>
+    </dialog>
+
+    <!-- ==================== IMPORT GOOGLE FLOW MUSIC DIALOG ==================== -->
+    <dialog id="import-dialog" class="modern-dialog" closedby="any" aria-labelledby="import-title">
+      <div class="dialog-header">
+        <div>
+          <h1 id="import-title">Import Google Flow Music</h1>
+          <p class="results-sub">100% local in your browser — supports Stems ZIP &amp; audio files</p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-icon"
+          commandfor="import-dialog"
+          command="close"
+          aria-label="Close Flow Music importer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="dialog-body import-body">
+        <div id="import-dropzone" class="import-dropzone">
+          <span class="dropzone-icon" aria-hidden="true">⬇</span>
+          <p class="dropzone-headline">Drop Google Flow Music Stems (.zip) or Audio Files</p>
+          <p class="dropzone-hint">
+            In Google Flow Music, open any song → <strong>More → Download → Stems</strong> (or
+            WAV / MP3 / M4A) and drop it here.
+          </p>
+          <label for="import-file-input" class="btn btn-ghost dropzone-pick-btn">
+            Choose ZIP or Audio Files
+          </label>
+          <input
+            id="import-file-input"
+            type="file"
+            accept=".zip,audio/*,.wav,.mp3,.m4a,.ogg,.flac"
+            multiple
+            class="visually-hidden"
+          />
+        </div>
+
+        <div id="import-progress-wrap" class="import-progress-wrap" hidden>
+          <div class="range-label-row">
+            <label for="import-progress" id="import-status-label">Decoding audio…</label>
+            <output id="import-pct-out" for="import-progress">0%</output>
+          </div>
+          <progress id="import-progress" class="import-progress-bar" value="0" max="100"></progress>
+        </div>
+
+        <p id="import-error" class="import-error" role="alert" hidden></p>
+
+        <div id="import-review" class="import-review" hidden>
+          <div class="import-meta-grid">
+            <div class="range-field">
+              <label for="import-song-title">Track Title</label>
+              <input id="import-song-title" type="text" class="text-input" maxlength="40" />
+            </div>
+
+            <div class="range-field">
+              <label for="import-song-bpm">Detected BPM</label>
+              <div class="bpm-control-row">
+                <input
+                  id="import-song-bpm"
+                  type="number"
+                  class="text-input bpm-input"
+                  min="60"
+                  max="200"
+                  step="1"
+                  value="120"
+                />
+                <button id="btn-bpm-half" type="button" class="btn btn-ghost btn-sm" aria-label="Halve BPM">
+                  ÷2
+                </button>
+                <button id="btn-bpm-double" type="button" class="btn btn-ghost btn-sm" aria-label="Double BPM">
+                  ×2
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="import-stems-box">
+            <div class="range-label-row">
+              <span class="hud-label">TRACK STEM MAPPING</span>
+              <span id="import-mode-badge" class="badge-pill">MULTI-STEM</span>
+            </div>
+            <ul id="import-stem-list" class="import-stem-list" role="list"></ul>
+          </div>
+        </div>
+      </div>
+
+      <footer class="dialog-footer">
+        <button id="btn-import-add" type="button" class="btn btn-ghost" disabled>
+          Add to Track List
+        </button>
+        <button id="btn-import-play" type="button" class="btn btn-primary" disabled>
+          Import &amp; Launch
+        </button>
       </footer>
     </dialog>
 

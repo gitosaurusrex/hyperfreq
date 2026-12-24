@@ -2,7 +2,7 @@ import './styles.css';
 import { SynthEngine } from './audio/SynthEngine';
 import { SceneRenderer } from './engine/SceneRenderer';
 import { GameController, HudSnapshot } from './game/GameController';
-import { SONG_CATALOG } from './songs/catalog';
+import { addCustomSong, getAllSongs, removeCustomSong, SONG_CATALOG } from './songs/catalog';
 import {
   CONTROL_PRESETS,
   ControlScheme,
@@ -17,6 +17,7 @@ import {
   TouchControlsMode,
 } from './types';
 import { CalibrationController } from './ui/CalibrationController';
+import { ImportController } from './ui/ImportController';
 import {
   getDefaultSettings,
   getScoreKey,
@@ -152,6 +153,42 @@ const calibration = new CalibrationController(synth, (offsetMs) => {
   announce(`Audio calibration offset set to ${offsetMs} milliseconds.`);
 });
 
+const importer = new ImportController(synth, {
+  onSongImported: (song, autoLaunch) => {
+    addCustomSong(song);
+    game.selectSong(song.id);
+    renderSongSelector();
+    renderSelectedDetail();
+    if (autoLaunch) {
+      void game.startGame(song.id);
+    }
+  },
+  onAnnounce: (msg) => announce(msg),
+});
+
+const trackCountBadgeEl = document.getElementById('track-count-badge');
+
+// Direct drag-and-drop onto Title Screen opens the Flow Music Importer immediately
+titleScreen.addEventListener('dragover', (e) => {
+  if (e.dataTransfer?.types.includes('Files')) {
+    e.preventDefault();
+    titleScreen.dataset.dragover = 'true';
+  }
+});
+titleScreen.addEventListener('dragleave', (e) => {
+  if (!titleScreen.contains(e.relatedTarget as Node | null)) {
+    titleScreen.dataset.dragover = 'false';
+  }
+});
+titleScreen.addEventListener('drop', (e) => {
+  titleScreen.dataset.dragover = 'false';
+  const files = Array.from(e.dataTransfer?.files ?? []);
+  if (files.length > 0) {
+    e.preventDefault();
+    importer.openWithFiles(files);
+  }
+});
+
 // ==================== BUILD STATIC / REACTIVE UI ====================
 
 const radarCells: Array<{
@@ -193,12 +230,22 @@ function buildStemRadar(): void {
 
 function renderSongSelector(): void {
   const scores = loadHighScores();
+  const allSongs = getAllSongs();
   const activeSong = game.getSelectedSong();
   const activeDiff = game.getSelectedDifficulty();
+  const customCount = allSongs.length - SONG_CATALOG.length;
+
+  if (trackCountBadgeEl) {
+    trackCountBadgeEl.textContent =
+      customCount > 0
+        ? `${SONG_CATALOG.length} Original + ${customCount} Flow Import${customCount > 1 ? 's' : ''}`
+        : `${SONG_CATALOG.length} Original + Flow Imports`;
+  }
 
   songListEl.innerHTML = '';
-  for (const song of SONG_CATALOG) {
+  for (const song of allSongs) {
     const li = document.createElement('li');
+    li.className = 'song-card-wrap';
     const best = scores[getScoreKey(song.id, activeDiff)];
     const stars = '★'.repeat(song.difficultyRating) + '☆'.repeat(5 - song.difficultyRating);
 
@@ -210,7 +257,9 @@ function renderSongSelector(): void {
     btn.innerHTML = `
       <span class="song-accent-bar" aria-hidden="true"></span>
       <div>
-        <div class="song-card-title">${song.title}</div>
+        <div class="song-card-title">${song.title}${
+          song.isImported ? '<span class="flow-tag">FLOW IMPORT</span>' : ''
+        }</div>
         <div class="song-card-meta">
           <span>${song.artist}</span>
           <span>${song.genre}</span>
@@ -229,16 +278,39 @@ function renderSongSelector(): void {
       renderSelectedDetail();
     });
     li.appendChild(btn);
+
+    if (song.isImported) {
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'btn btn-danger btn-remove-import';
+      removeBtn.setAttribute('aria-label', `Remove imported track ${song.title}`);
+      removeBtn.textContent = '✕';
+      removeBtn.addEventListener('click', () => {
+        removeCustomSong(song.id);
+        if (game.getSelectedSong().id === song.id) {
+          game.selectSong(SONG_CATALOG[0].id);
+        }
+        renderSongSelector();
+        renderSelectedDetail();
+        announce(`Removed ${song.title}.`);
+      });
+      li.appendChild(removeBtn);
+    }
+
     songListEl.appendChild(li);
   }
 }
 
 function renderSelectedDetail(): void {
   const song = game.getSelectedSong();
-  const durSec = Math.round((song.totalBars * 4 * 60) / song.bpm);
+  const durSec = song.importedAudio
+    ? Math.round(song.importedAudio.durationSec)
+    : Math.round((song.totalBars * 4 * 60) / song.bpm);
   const stemChips = STEMS.map((s) => {
     const c = settings.colorblindMode ? s.cbColorHex : s.colorHex;
-    return `<span class="stem-chip" style="--chip-color:${c}">${s.shortLabel}</span>`;
+    const mappedName = song.importedAudio?.stemFileNames[s.id];
+    const label = mappedName ? `${s.shortLabel} ●` : s.shortLabel;
+    return `<span class="stem-chip" style="--chip-color:${c}">${label}</span>`;
   }).join('');
 
   selectedDetailEl.style.setProperty('--detail-accent', song.accentHex);
@@ -763,7 +835,9 @@ document.getElementById('btn-reset-settings')!.addEventListener('click', () => {
 });
 
 // Smooth cross-browser top-layer dialog cancel fallback (Modern Web Guidance)
-[settingsDialog, guideDialog, calibrationDialog].forEach((d) => bindSmoothDialogCancel(d));
+[settingsDialog, guideDialog, calibrationDialog, importer.getDialog()].forEach((d) =>
+  bindSmoothDialogCancel(d)
+);
 bindSmoothDialogCancel(pauseDialog, () => {
   void game.resumeGame();
 });

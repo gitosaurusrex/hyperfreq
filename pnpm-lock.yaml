@@ -11,6 +11,9 @@ importers:
       '@oddbird/popover-polyfill':
         specifier: ^0.5.0
         version: 0.5.2
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       invokers-polyfill:
         specifier: ^0.5.1
         version: 0.5.7

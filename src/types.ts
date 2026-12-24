@@ -148,6 +148,18 @@ export interface SongSection {
   isFreestyle?: boolean;
 }
 
+export interface ImportedSongAudio {
+  mode: 'stems' | 'single-split';
+  /** Individual stem AudioBuffers when imported from Flow Music Stems ZIP or multi-file drop */
+  buffers: Partial<Record<StemId, AudioBuffer>>;
+  /** Single stereo master AudioBuffer when imported from a single MP3/WAV/M4A file */
+  masterBuffer?: AudioBuffer;
+  /** Original source filenames mapped to each stem */
+  stemFileNames: Partial<Record<StemId, string>>;
+  durationSec: number;
+  downbeatOffsetSec: number;
+}
+
 export interface SongDefinition {
   id: string;
   title: string;
@@ -165,6 +177,8 @@ export interface SongDefinition {
   sections: SongSection[];
   stemEvents: Record<StemId, MusicalEvent[]>;
   freestyleBars: number[]; // Bar indices where Freestyle Synth Solo is active
+  isImported?: boolean;
+  importedAudio?: ImportedSongAudio;
 }
 
 export interface SongChart {
