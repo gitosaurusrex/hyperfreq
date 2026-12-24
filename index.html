@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="HYPERFREQ — 3D Multi-Track Rhythm Highway Game, spiritual successor to Harmonix's Amplitude. Capture six live musical stems, chain flow multipliers, unleash power-ups, and shred freestyle synth zones."
+    />
+    <title>HYPERFREQ | Multi-Track 3D Rhythm Highway</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b18'/%3E%3Cpolygon points='32,8 56,52 32,42 8,52' fill='%2300e5ff'/%3E%3Ccircle cx='32' cy='28' r='6' fill='%23ff5ee0'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* Critical inline styles to prevent FOUC and stabilize initial paint */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #05060f;
+        color: #eef4ff;
+        font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Centralized polite live region for screen reader announcements (never inside inert DOM) -->
+    <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- 3D WebGL Stage -->
+    <div id="stage-container" class="stage-container"></div>
+
+    <!-- Main UI Layer -->
+    <main id="app-ui" class="app-ui">
+      <!-- ==================== TITLE / TRACK SELECT SCREEN ==================== -->
+      <section id="title-screen" class="title-screen" aria-labelledby="game-title">
+        <header class="title-header">
+          <div class="brand-lockup">
+            <span class="brand-eyebrow">MULTI-TRACK RHYTHM HIGHWAY</span>
+            <h1 id="game-title" class="brand-title">HYPERFREQ</h1>
+            <p class="brand-tagline">
+              Surf six live instrument stems. Capture 2-bar phrases to unmute the mix, chain
+              multipliers, and ignite full tunnel resonance.
+            </p>
+          </div>
+          <nav class="top-utility-nav" aria-label="Game tools">
+            <button
+              type="button"
+              class="btn btn-ghost"
+              commandfor="controls-popover"
+              command="toggle-popover"
+            >
+              <span aria-hidden="true">⌨</span> Controls
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              commandfor="guide-dialog"
+              command="show-modal"
+            >
+              <span aria-hidden="true">◈</span> How to Play
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              commandfor="calibration-dialog"
+              command="show-modal"
+            >
+              <span aria-hidden="true">◎</span> Calibrate
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              commandfor="settings-dialog"
+              command="show-modal"
+            >
+              <span aria-hidden="true">⚙</span> Settings
+            </button>
+          </nav>
+        </header>
+
+        <div class="selector-grid">
+          <section class="panel track-list-panel" aria-labelledby="select-track-heading">
+            <div class="panel-header">
+              <h2 id="select-track-heading">Select Transmission</h2>
+              <span class="badge-pill">4 Original Multi-Stem Tracks</span>
+            </div>
+            <ul id="song-list" class="song-list" role="list"></ul>
+          </section>
+
+          <aside class="panel launch-panel" aria-labelledby="mission-brief-heading">
+            <h2 id="mission-brief-heading" class="visually-hidden">Launch Configuration</h2>
+            <div id="selected-song-detail" class="selected-song-detail"></div>
+
+            <fieldset class="difficulty-fieldset">
+              <legend>Difficulty Tier</legend>
+              <div id="difficulty-selector" class="difficulty-grid"></div>
+            </fieldset>
+
+            <div class="controls-strip">
+              <span class="controls-strip-label">Active Controls:</span>
+              <span id="active-controls-summary" class="controls-strip-value"></span>
+            </div>
+
+            <button id="btn-launch" type="button" class="btn btn-primary btn-launch">
+              <span class="btn-launch-icon" aria-hidden="true">▶</span>
+              LAUNCH HIGHWAY
+            </button>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== IN-GAME HUD ==================== -->
+      <section id="hud-overlay" class="hud-overlay" hidden aria-label="Gameplay Heads-Up Display">
+        <header class="hud-top-bar">
+          <div class="hud-score-cluster">
+            <div class="score-block">
+              <span class="hud-label">SCORE</span>
+              <output id="hud-score" class="hud-score-value">0</output>
+            </div>
+            <div id="hud-mult-badge" class="mult-badge" data-tier="1">
+              <span id="hud-multiplier" class="mult-value">1×</span>
+              <span id="hud-chain" class="chain-label">CHAIN 0</span>
+            </div>
+            <div class="streak-block">
+              <span class="hud-label">STREAK</span>
+              <span id="hud-streak" class="hud-mini-value">0</span>
+            </div>
+          </div>
+
+          <div class="hud-center-track">
+            <div class="hud-song-meta">
+              <span id="hud-song-title" class="hud-song-title">NEON SYNAPSE</span>
+              <span id="hud-section-badge" class="hud-section-badge">SIGNAL INIT</span>
+              <span id="hud-diff-badge" class="hud-diff-badge">FLOW</span>
+            </div>
+            <div class="hud-progress-wrap">
+              <label for="hud-song-progress" class="visually-hidden">Song progress</label>
+              <progress id="hud-song-progress" class="hud-song-progress" value="0" max="100"></progress>
+              <span id="hud-time-text" class="hud-time-text">0:00 / 2:00</span>
+            </div>
+            <div class="resonance-meter" aria-label="Active stem resonance">
+              <span class="hud-label">RESONANCE</span>
+              <div id="hud-resonance-pips" class="resonance-pips" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <span id="hud-resonance-count" class="resonance-count">0/6 STEMS</span>
+            </div>
+          </div>
+
+          <div class="hud-right-cluster">
+            <button
+              id="hud-powerup-btn"
+              type="button"
+              class="powerup-bay"
+              aria-label="Activate stored power-up"
+            >
+              <span class="hud-label">POWER-UP [SPACE]</span>
+              <span id="hud-powerup-name" class="powerup-name">EMPTY</span>
+              <span id="hud-powerup-timer" class="powerup-timer"></span>
+            </button>
+
+            <div class="hud-utility-col">
+              <button
+                id="btn-pause"
+                type="button"
+                class="btn btn-icon"
+                aria-label="Pause game"
+              >
+                <span aria-hidden="true">❚❚</span>
+              </button>
+              <span id="hud-fps" class="fps-pill" aria-hidden="true">60 FPS</span>
+            </div>
+          </div>
+        </header>
+
+        <!-- Center Judgment & Timing Feedback -->
+        <div class="hud-center-feedback" aria-hidden="true">
+          <div id="hud-banner" class="hud-banner" data-visible="false">
+            <strong id="hud-banner-title" class="hud-banner-title"></strong>
+            <span id="hud-banner-sub" class="hud-banner-sub"></span>
+          </div>
+
+          <div id="hud-judgment" class="hud-judgment" data-grade=""></div>
+
+          <div id="hud-timing-wrap" class="timing-bar-wrap">
+            <span class="timing-edge">EARLY</span>
+            <div class="timing-track">
+              <div class="timing-center-tick"></div>
+              <div id="hud-timing-needle" class="timing-needle"></div>
+            </div>
+            <span class="timing-edge">LATE</span>
+          </div>
+        </div>
+
+        <!-- Bottom 6-Track Live Stem Radar + Optional Touch Controls -->
+        <footer class="hud-bottom-dock">
+          <div
+            id="stem-radar"
+            class="stem-radar"
+            role="group"
+            aria-label="Six-track stem radar. Click or press 1 through 6 to jump tracks."
+          ></div>
+
+          <div class="touch-pad" aria-label="On-screen rhythm controls">
+            <button type="button" class="touch-btn touch-shift" data-action="track-left" aria-label="Switch track left">
+              ◄ TRK
+            </button>
+            <button type="button" class="touch-btn touch-lane" data-lane="0" aria-label="Hit left diamond lane">
+              <span class="shape-glyph" aria-hidden="true">◆</span>
+              <kbd data-lane-key="0">J</kbd>
+            </button>
+            <button type="button" class="touch-btn touch-lane" data-lane="1" aria-label="Hit center hexagon lane">
+              <span class="shape-glyph" aria-hidden="true">●</span>
+              <kbd data-lane-key="1">K</kbd>
+            </button>
+            <button type="button" class="touch-btn touch-lane" data-lane="2" aria-label="Hit right chevron lane">
+              <span class="shape-glyph" aria-hidden="true">▲</span>
+              <kbd data-lane-key="2">L</kbd>
+            </button>
+            <button type="button" class="touch-btn touch-shift" data-action="track-right" aria-label="Switch track right">
+              TRK ►
+            </button>
+          </div>
+        </footer>
+      </section>
+    </main>
+
+    <!-- ==================== QUICK CONTROLS POPOVER ==================== -->
+    <div id="controls-popover" popover="auto" class="modern-popover">
+      <div class="popover-header">
+        <h2>Quick Controls</h2>
+        <button
+          type="button"
+          class="btn btn-icon btn-close-sm"
+          commandfor="controls-popover"
+          command="hide-popover"
+          aria-label="Close controls popover"
+        >
+          ✕
+        </button>
+      </div>
+      <dl class="keybind-list">
+        <div>
+          <dt>Left / Center / Right Note</dt>
+          <dd><kbd>J</kbd> / <kbd>K</kbd> / <kbd>L</kbd> (or preset)</dd>
+        </div>
+        <div>
+          <dt>Switch Track</dt>
+          <dd><kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd></dd>
+        </div>
+        <div>
+          <dt>Direct Track Jump</dt>
+          <dd><kbd>1</kbd> – <kbd>6</kbd> or click Stem Radar</dd>
+        </div>
+        <div>
+          <dt>Deploy Power-Up</dt>
+          <dd><kbd>Space</kbd> / <kbd>Enter</kbd></dd>
+        </div>
+        <div>
+          <dt>Gamepad Support</dt>
+          <dd>L1 / R1 / R2 (or X / A / B) + D-Pad / Stick + Y Power-Up</dd>
+        </div>
+      </dl>
+    </div>
+
+    <!-- ==================== SETTINGS MODAL DIALOG ==================== -->
+    <dialog id="settings-dialog" class="modern-dialog" closedby="any" aria-labelledby="settings-title">
+      <div class="dialog-header">
+        <h1 id="settings-title">System Settings</h1>
+        <button
+          type="button"
+          class="btn btn-icon"
+          commandfor="settings-dialog"
+          command="close"
+          aria-label="Close settings"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="dialog-body settings-grid">
+        <fieldset class="settings-group">
+          <legend>Control Scheme</legend>
+          <div id="control-scheme-radios" class="radio-stack"></div>
+        </fieldset>
+
+        <fieldset class="settings-group">
+          <legend>Audio &amp; Highway Tuning</legend>
+
+          <div class="range-field">
+            <div class="range-label-row">
+              <label for="opt-offset">Audio Offset (Calibration)</label>
+              <output id="val-offset" for="opt-offset">0 ms</output>
+            </div>
+            <input id="opt-offset" type="range" min="-150" max="150" step="5" value="0" />
+          </div>
+
+          <div class="range-field">
+            <div class="range-label-row">
+              <label for="opt-master-vol">Master Music Volume</label>
+              <output id="val-master-vol" for="opt-master-vol">82%</output>
+            </div>
+            <input id="opt-master-vol" type="range" min="0" max="100" step="2" value="82" />
+          </div>
+
+          <div class="range-field">
+            <div class="range-label-row">
+              <label for="opt-sfx-vol">Hit &amp; Synth SFX Volume</label>
+              <output id="val-sfx-vol" for="opt-sfx-vol">72%</output>
+            </div>
+            <input id="opt-sfx-vol" type="range" min="0" max="100" step="2" value="72" />
+          </div>
+
+          <div class="range-field">
+            <div class="range-label-row">
+              <label for="opt-speed">Highway Scroll Speed</label>
+              <output id="val-speed" for="opt-speed">1.00×</output>
+            </div>
+            <input id="opt-speed" type="range" min="75" max="150" step="5" value="100" />
+          </div>
+
+          <div class="range-field">
+            <div class="range-label-row">
+              <label for="opt-bloom">Neon Bloom Intensity</label>
+              <output id="val-bloom" for="opt-bloom">100%</output>
+            </div>
+            <input id="opt-bloom" type="range" min="0" max="150" step="10" value="100" />
+          </div>
+        </fieldset>
+
+        <fieldset class="settings-group">
+          <legend>Accessibility &amp; Visuals</legend>
+
+          <label class="check-row" for="opt-colorblind">
+            <input id="opt-colorblind" type="checkbox" class="brand-check" />
+            <span>Colorblind-Safe Stem Palette (Okabe-Ito)</span>
+          </label>
+
+          <label class="check-row" for="opt-reduced-motion">
+            <input id="opt-reduced-motion" type="checkbox" class="brand-check" />
+            <span>Reduced Motion (Calm camera banking &amp; tunnel warp)</span>
+          </label>
+
+          <label class="check-row" for="opt-high-quality">
+            <input id="opt-high-quality" type="checkbox" class="brand-check" checked />
+            <span>Post-Processing Bloom &amp; High Detail Shaders</span>
+          </label>
+
+          <label class="check-row" for="opt-timing-bar">
+            <input id="opt-timing-bar" type="checkbox" class="brand-check" checked />
+            <span>Show Live Early/Late Micro-Timing Bar</span>
+          </label>
+        </fieldset>
+      </div>
+
+      <footer class="dialog-footer">
+        <button id="btn-reset-settings" type="button" class="btn btn-ghost">Reset Defaults</button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          commandfor="settings-dialog"
+          command="close"
+        >
+          Save &amp; Close
+        </button>
+      </footer>
+    </dialog>
+
+    <!-- ==================== INTERACTIVE CALIBRATION DIALOG ==================== -->
+    <dialog
+      id="calibration-dialog"
+      class="modern-dialog"
+      closedby="any"
+      aria-labelledby="calib-title"
+    >
+      <div class="dialog-header">
+        <h1 id="calib-title">Audio-Visual Latency Calibration</h1>
+        <button
+          type="button"
+          class="btn btn-icon"
+          commandfor="calibration-dialog"
+          command="close"
+          aria-label="Close calibration"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="dialog-body calib-body">
+        <p class="calib-desc">
+          Bluetooth headphones and external speakers can add slight audio delay. Start the 120 BPM
+          pulse and tap <kbd>Space</kbd> or press the pulse button below in rhythm 8 times.
+        </p>
+
+        <div class="calib-visual">
+          <div id="calib-ring" class="calib-ring" aria-hidden="true"></div>
+          <button id="btn-calib-tap" type="button" class="calib-tap-pad">
+            TAP ON BEAT
+          </button>
+        </div>
+
+        <div class="calib-stats">
+          <div>
+            <span class="hud-label">SAMPLES</span>
+            <strong id="calib-count">0 / 8</strong>
+          </div>
+          <div>
+            <span class="hud-label">MEASURED OFFSET</span>
+            <strong id="calib-measured">0 ms</strong>
+          </div>
+          <div>
+            <span class="hud-label">CURRENT SETTING</span>
+            <strong id="calib-current">0 ms</strong>
+          </div>
+        </div>
+      </div>
+
+      <footer class="dialog-footer">
+        <button id="btn-calib-toggle" type="button" class="btn btn-ghost">Start Metronome</button>
+        <button id="btn-calib-apply" type="button" class="btn btn-primary" disabled>
+          Apply Offset
+        </button>
+      </footer>
+    </dialog>
+
+    <!-- ==================== HOW TO PLAY GUIDE DIALOG ==================== -->
+    <dialog id="guide-dialog" class="modern-dialog" closedby="any" aria-labelledby="guide-title">
+      <div class="dialog-header">
+        <h1 id="guide-title">Pilot Manual</h1>
+        <button
+          type="button"
+          class="btn btn-icon"
+          commandfor="guide-dialog"
+          command="close"
+          aria-label="Close pilot manual"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="dialog-body">
+        <section aria-label="Gameplay mechanics">
+          <details name="guide-faq" open>
+            <summary>1. Capture 2-Bar Phrases to Assemble the Song</summary>
+            <p>
+              Each song is split into <strong>6 live stems</strong>: Drums, Bass, Synth, Lead, Arp,
+              and Vox. Hit every note inside a track's 2-bar glowing phrase without missing to
+              <strong>capture</strong> it. Captured tracks unmute at full studio clarity and
+              auto-play for several bars while you jump to other tracks!
+            </p>
+          </details>
+
+          <details name="guide-faq">
+            <summary>2. Chain Captures &amp; Read the 6-Track Stem Radar</summary>
+            <p>
+              Capturing phrases back-to-back climbs the multiplier ladder
+              (<code>1× → 2× → 4× → 6× → 8×</code>). Watch the bottom <strong>Stem Radar</strong>
+              for incoming note dots and golden <strong>⚡ Power-Up</strong> icons so you never jump
+              into an empty rest bar!
+            </p>
+          </details>
+
+          <details name="guide-faq">
+            <summary>3. Shape-Coded Notes &amp; 4 Power-Ups</summary>
+            <p>
+              Every lane has a unique 3D shape: <strong>◆ Diamond</strong> (Left),
+              <strong>● Hexagon</strong> (Center), and <strong>▲ Chevron</strong> (Right). Capturing
+              haloed Energy Phrases loads one of four power-ups (<kbd>Space</kbd>):
+              <strong>Autocatcher</strong> (drone captures current track),
+              <strong>Flow Overdrive</strong> (doubles multiplier up to 16×),
+              <strong>Sedation</strong> (65% slow-motion), and
+              <strong>Resonance Burst</strong> (+4 bars on all captured stems).
+            </p>
+          </details>
+
+          <details name="guide-faq">
+            <summary>4. Freestyle Synth Solo Zones</summary>
+            <p>
+              Midway through every track, the tunnel shifts into an iridescent
+              <strong>Freestyle Breakdown</strong>. Tap any of the three lanes on any track to jam
+              live harmonized synthesizer riffs in key with the song for massive bonus points!
+            </p>
+          </details>
+        </section>
+      </div>
+
+      <footer class="dialog-footer">
+        <button type="button" class="btn btn-primary" commandfor="guide-dialog" command="close">
+          Ready to Fly
+        </button>
+      </footer>
+    </dialog>
+
+    <!-- ==================== PAUSE MODAL DIALOG ==================== -->
+    <dialog id="pause-dialog" class="modern-dialog dialog-compact" aria-labelledby="pause-title">
+      <div class="dialog-header">
+        <h1 id="pause-title">Transmission Paused</h1>
+      </div>
+      <div class="dialog-body pause-actions">
+        <button id="btn-resume" type="button" class="btn btn-primary">Resume Highway</button>
+        <button id="btn-restart" type="button" class="btn btn-ghost">Restart Track</button>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          commandfor="settings-dialog"
+          command="show-modal"
+        >
+          Settings
+        </button>
+        <button id="btn-exit-title" type="button" class="btn btn-danger">Exit to Track Select</button>
+      </div>
+    </dialog>
+
+    <!-- ==================== RESULTS MODAL DIALOG ==================== -->
+    <dialog id="results-dialog" class="modern-dialog" aria-labelledby="results-title">
+      <div class="dialog-header">
+        <div>
+          <span id="results-record-badge" class="record-badge" hidden>★ NEW PERSONAL RECORD</span>
+          <h1 id="results-title">Transmission Complete</h1>
+          <p id="results-song-sub" class="results-sub"></p>
+        </div>
+        <div id="results-grade" class="grade-medallion">S</div>
+      </div>
+
+      <div class="dialog-body">
+        <div class="results-hero-metrics">
+          <div class="metric-card">
+            <span class="hud-label">FINAL SCORE</span>
+            <strong id="res-score">0</strong>
+          </div>
+          <div class="metric-card">
+            <span class="hud-label">ACCURACY</span>
+            <strong id="res-accuracy">100%</strong>
+          </div>
+          <div class="metric-card">
+            <span class="hud-label">PHRASES CAPTURED</span>
+            <strong id="res-phrases">0</strong>
+          </div>
+          <div class="metric-card">
+            <span class="hud-label">MAX FLOW CHAIN</span>
+            <strong id="res-chain">0</strong>
+          </div>
+        </div>
+
+        <table class="results-table">
+          <caption>Hit Precision &amp; Mix Breakdown</caption>
+          <thead>
+            <tr>
+              <th scope="col">Metric</th>
+              <th scope="col">Count</th>
+            </tr>
+          </thead>
+          <tbody id="results-table-body"></tbody>
+        </table>
+      </div>
+
+      <footer class="dialog-footer">
+        <button id="btn-results-menu" type="button" class="btn btn-ghost">Track Select</button>
+        <button id="btn-results-replay" type="button" class="btn btn-primary">Play Again</button>
+      </footer>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
