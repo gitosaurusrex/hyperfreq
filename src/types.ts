@@ -8,6 +8,8 @@ export type JudgmentType = 'PERFECT' | 'GREAT' | 'GOOD' | 'MISS';
 
 export type ControlScheme = 'classic' | 'spread' | 'arcade';
 
+export type TouchControlsMode = 'auto' | 'always' | 'off';
+
 export type GamePhase = 'title' | 'playing' | 'paused' | 'results';
 
 export interface StemMeta {
@@ -191,6 +193,8 @@ export interface TrackRuntimeState {
 
 export interface GameSettings {
   controlScheme: ControlScheme;
+  touchControls: TouchControlsMode;
+  haptics: boolean;
   audioOffsetMs: number; // -150..150
   masterVolume: number; // 0..1
   sfxVolume: number; // 0..1

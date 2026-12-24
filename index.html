@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta
       name="description"
@@ -173,14 +173,25 @@
             </button>
 
             <div class="hud-utility-col">
-              <button
-                id="btn-pause"
-                type="button"
-                class="btn btn-icon"
-                aria-label="Pause game"
-              >
-                <span aria-hidden="true">❚❚</span>
-              </button>
+              <div class="hud-btn-row">
+                <button
+                  id="btn-touch-toggle"
+                  type="button"
+                  class="btn btn-icon btn-touch-toggle"
+                  aria-label="Toggle on-screen touch controls"
+                  aria-pressed="false"
+                >
+                  <span aria-hidden="true">TOUCH</span>
+                </button>
+                <button
+                  id="btn-pause"
+                  type="button"
+                  class="btn btn-icon"
+                  aria-label="Pause game"
+                >
+                  <span aria-hidden="true">❚❚</span>
+                </button>
+              </div>
               <span id="hud-fps" class="fps-pill" aria-hidden="true">60 FPS</span>
             </div>
           </div>
@@ -205,34 +216,78 @@
           </div>
         </div>
 
-        <!-- Bottom 6-Track Live Stem Radar + Optional Touch Controls -->
+        <!-- Bottom 6-Track Live Stem Radar + Ergonomic Multi-Touch Arcade Deck -->
         <footer class="hud-bottom-dock">
           <div
             id="stem-radar"
             class="stem-radar"
             role="group"
-            aria-label="Six-track stem radar. Click or press 1 through 6 to jump tracks."
+            aria-label="Six-track stem radar. Tap or press 1 through 6 to jump tracks."
           ></div>
 
-          <div class="touch-pad" aria-label="On-screen rhythm controls">
-            <button type="button" class="touch-btn touch-shift" data-action="track-left" aria-label="Switch track left">
-              ◄ TRK
-            </button>
-            <button type="button" class="touch-btn touch-lane" data-lane="0" aria-label="Hit left diamond lane">
-              <span class="shape-glyph" aria-hidden="true">◆</span>
-              <kbd data-lane-key="0">J</kbd>
-            </button>
-            <button type="button" class="touch-btn touch-lane" data-lane="1" aria-label="Hit center hexagon lane">
-              <span class="shape-glyph" aria-hidden="true">●</span>
-              <kbd data-lane-key="1">K</kbd>
-            </button>
-            <button type="button" class="touch-btn touch-lane" data-lane="2" aria-label="Hit right chevron lane">
-              <span class="shape-glyph" aria-hidden="true">▲</span>
-              <kbd data-lane-key="2">L</kbd>
-            </button>
-            <button type="button" class="touch-btn touch-shift" data-action="track-right" aria-label="Switch track right">
-              TRK ►
-            </button>
+          <div id="touch-deck" class="touch-deck" data-visible="false" aria-label="Touch rhythm controls">
+            <div class="touch-lanes-row">
+              <button
+                type="button"
+                class="touch-btn touch-lane"
+                data-lane="0"
+                aria-label="Hit left diamond lane"
+              >
+                <span class="shape-glyph" aria-hidden="true">◆</span>
+                <span class="touch-lane-meta">LEFT <kbd data-lane-key="0">J</kbd></span>
+              </button>
+              <button
+                type="button"
+                class="touch-btn touch-lane"
+                data-lane="1"
+                aria-label="Hit center hexagon lane"
+              >
+                <span class="shape-glyph" aria-hidden="true">●</span>
+                <span class="touch-lane-meta">MID <kbd data-lane-key="1">K</kbd></span>
+              </button>
+              <button
+                type="button"
+                class="touch-btn touch-lane"
+                data-lane="2"
+                aria-label="Hit right chevron lane"
+              >
+                <span class="shape-glyph" aria-hidden="true">▲</span>
+                <span class="touch-lane-meta">RIGHT <kbd data-lane-key="2">L</kbd></span>
+              </button>
+            </div>
+
+            <div class="touch-nav-row">
+              <button
+                type="button"
+                class="touch-btn touch-shift"
+                data-action="track-left"
+                aria-label="Switch track left"
+              >
+                <span aria-hidden="true">◄</span> TRACK
+              </button>
+              <button
+                id="touch-powerup-btn"
+                type="button"
+                class="touch-btn touch-boost"
+                data-ready="false"
+                aria-label="Activate stored power-up"
+              >
+                <span aria-hidden="true">⚡</span>
+                <span id="touch-boost-label">BOOST</span>
+              </button>
+              <button
+                type="button"
+                class="touch-btn touch-shift"
+                data-action="track-right"
+                aria-label="Switch track right"
+              >
+                TRACK <span aria-hidden="true">►</span>
+              </button>
+            </div>
+
+            <p class="touch-gesture-hint" aria-hidden="true">
+              TIP: Multi-touch lanes · Swipe highway ◄► to shift tracks · Swipe ▲ for boost
+            </p>
           </div>
         </footer>
       </section>
@@ -263,11 +318,15 @@
         </div>
         <div>
           <dt>Direct Track Jump</dt>
-          <dd><kbd>1</kbd> – <kbd>6</kbd> or click Stem Radar</dd>
+          <dd><kbd>1</kbd> – <kbd>6</kbd> or tap Stem Radar</dd>
         </div>
         <div>
           <dt>Deploy Power-Up</dt>
           <dd><kbd>Space</kbd> / <kbd>Enter</kbd></dd>
+        </div>
+        <div>
+          <dt>Touch &amp; Mobile</dt>
+          <dd>Multi-touch ◆/●/▲ pads · Swipe highway ◄► tracks · Swipe ▲ boost</dd>
         </div>
         <div>
           <dt>Gamepad Support</dt>
@@ -339,6 +398,24 @@
             </div>
             <input id="opt-bloom" type="range" min="0" max="150" step="10" value="100" />
           </div>
+        </fieldset>
+
+        <fieldset class="settings-group">
+          <legend>Touch &amp; Mobile Controls</legend>
+
+          <div class="range-field">
+            <label for="opt-touch-mode">On-Screen Touch Deck</label>
+            <select id="opt-touch-mode" class="select-input">
+              <option value="auto">Auto (Touch devices &amp; mobile screens)</option>
+              <option value="always">Always On (Show on desktop too)</option>
+              <option value="off">Off (Keyboard / Gamepad only)</option>
+            </select>
+          </div>
+
+          <label class="check-row" for="opt-haptics">
+            <input id="opt-haptics" type="checkbox" class="brand-check" checked />
+            <span>Haptic Vibration on Touch Hits &amp; Captures</span>
+          </label>
         </fieldset>
 
         <fieldset class="settings-group">

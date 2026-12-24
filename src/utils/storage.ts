@@ -10,6 +10,8 @@ export function getDefaultSettings(): GameSettings {
 
   return {
     controlScheme: 'classic',
+    touchControls: 'auto',
+    haptics: true,
     audioOffsetMs: 0,
     masterVolume: 0.82,
     sfxVolume: 0.72,

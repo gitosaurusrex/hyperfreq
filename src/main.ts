@@ -14,6 +14,7 @@ import {
   JudgmentType,
   POWERUP_INFO,
   STEMS,
+  TouchControlsMode,
 } from './types';
 import { CalibrationController } from './ui/CalibrationController';
 import {
@@ -69,6 +70,10 @@ const hudTimingWrapEl = document.getElementById('hud-timing-wrap')!;
 const hudTimingNeedleEl = document.getElementById('hud-timing-needle')!;
 const stemRadarEl = document.getElementById('stem-radar')!;
 const btnPause = document.getElementById('btn-pause') as HTMLButtonElement;
+const btnTouchToggle = document.getElementById('btn-touch-toggle') as HTMLButtonElement;
+const touchDeckEl = document.getElementById('touch-deck')!;
+const touchPowerupBtn = document.getElementById('touch-powerup-btn') as HTMLButtonElement;
+const touchBoostLabelEl = document.getElementById('touch-boost-label')!;
 
 // Dialogs
 const settingsDialog = document.getElementById('settings-dialog') as HTMLDialogElement;
@@ -89,6 +94,8 @@ const optSpeed = document.getElementById('opt-speed') as HTMLInputElement;
 const valSpeed = document.getElementById('val-speed')!;
 const optBloom = document.getElementById('opt-bloom') as HTMLInputElement;
 const valBloom = document.getElementById('val-bloom')!;
+const optTouchMode = document.getElementById('opt-touch-mode') as HTMLSelectElement;
+const optHaptics = document.getElementById('opt-haptics') as HTMLInputElement;
 const optColorblind = document.getElementById('opt-colorblind') as HTMLInputElement;
 const optReducedMotion = document.getElementById('opt-reduced-motion') as HTMLInputElement;
 const optHighQuality = document.getElementById('opt-high-quality') as HTMLInputElement;
@@ -103,6 +110,8 @@ const resAccuracyEl = document.getElementById('res-accuracy')!;
 const resPhrasesEl = document.getElementById('res-phrases')!;
 const resChainEl = document.getElementById('res-chain')!;
 const resultsTableBody = document.getElementById('results-table-body')!;
+
+let detectedTouchPointer = false;
 
 let settings: GameSettings = loadSettings();
 const synth = new SynthEngine();
@@ -290,6 +299,23 @@ function renderControlSchemes(): void {
   });
 }
 
+function computeTouchDeckVisible(): boolean {
+  if (settings.touchControls === 'always') return true;
+  if (settings.touchControls === 'off') return false;
+  return (
+    detectedTouchPointer ||
+    window.matchMedia('(pointer: coarse)').matches ||
+    window.innerWidth <= 860
+  );
+}
+
+function updateTouchDeckVisibility(): void {
+  const visible = computeTouchDeckVisible();
+  touchDeckEl.dataset.visible = String(visible);
+  btnTouchToggle.setAttribute('aria-pressed', String(visible));
+  game.setTouchDeckVisible(visible);
+}
+
 function syncSettingsUi(): void {
   optOffset.value = String(settings.audioOffsetMs);
   valOffset.textContent = `${settings.audioOffsetMs > 0 ? '+' : ''}${settings.audioOffsetMs} ms`;
@@ -302,6 +328,8 @@ function syncSettingsUi(): void {
   optBloom.value = String(Math.round(settings.bloomIntensity * 100));
   valBloom.textContent = `${Math.round(settings.bloomIntensity * 100)}%`;
 
+  optTouchMode.value = settings.touchControls;
+  optHaptics.checked = settings.haptics;
   optColorblind.checked = settings.colorblindMode;
   optReducedMotion.checked = settings.reducedMotion;
   optHighQuality.checked = settings.highQuality;
@@ -309,6 +337,7 @@ function syncSettingsUi(): void {
 
   hudTimingWrapEl.hidden = !settings.showTimingBar;
   calibration.setCurrentOffset(settings.audioOffsetMs);
+  updateTouchDeckVisibility();
 
   const preset = CONTROL_PRESETS[settings.controlScheme];
   activeControlsSummaryEl.textContent = preset.summary;
@@ -364,33 +393,60 @@ function renderHud(snap: HudSnapshot): void {
     pip.style.setProperty('--pip-color', settings.colorblindMode ? stem.cbColorHex : stem.colorHex);
   });
 
-  // Power-Up bay
+  // Power-Up bay + Touch BOOST button
   if (snap.storedPowerUp) {
     const info = POWERUP_INFO[snap.storedPowerUp];
     hudPowerupBtn.dataset.ready = 'true';
     hudPowerupBtn.style.setProperty('--powerup-color', info.color);
     hudPowerupNameEl.textContent = info.name;
     hudPowerupTimerEl.textContent = 'PRESS SPACE';
+
+    touchPowerupBtn.dataset.ready = 'true';
+    touchPowerupBtn.style.setProperty('--powerup-color', info.color);
+    touchBoostLabelEl.textContent = info.short;
   } else if (snap.overdriveRemSec > 0) {
     hudPowerupBtn.dataset.ready = 'true';
     hudPowerupBtn.style.setProperty('--powerup-color', POWERUP_INFO.overdrive.color);
     hudPowerupNameEl.textContent = 'FLOW OVERDRIVE';
     hudPowerupTimerEl.textContent = `${snap.overdriveRemSec.toFixed(1)}s ACTIVE`;
+
+    touchPowerupBtn.dataset.ready = 'true';
+    touchPowerupBtn.style.setProperty('--powerup-color', POWERUP_INFO.overdrive.color);
+    touchBoostLabelEl.textContent = `${snap.overdriveRemSec.toFixed(0)}s`;
   } else if (snap.sedationRemSec > 0) {
     hudPowerupBtn.dataset.ready = 'true';
     hudPowerupBtn.style.setProperty('--powerup-color', POWERUP_INFO.sedation.color);
     hudPowerupNameEl.textContent = 'SEDATION';
     hudPowerupTimerEl.textContent = `${snap.sedationRemSec.toFixed(1)}s ACTIVE`;
+
+    touchPowerupBtn.dataset.ready = 'true';
+    touchPowerupBtn.style.setProperty('--powerup-color', POWERUP_INFO.sedation.color);
+    touchBoostLabelEl.textContent = `${snap.sedationRemSec.toFixed(0)}s`;
   } else if (snap.autocatcherTrack !== null) {
     hudPowerupBtn.dataset.ready = 'true';
     hudPowerupBtn.style.setProperty('--powerup-color', POWERUP_INFO.autocatcher.color);
     hudPowerupNameEl.textContent = 'AUTOCATCHER';
     hudPowerupTimerEl.textContent = `LOCKED ON ${STEMS[snap.autocatcherTrack].shortLabel}`;
+
+    touchPowerupBtn.dataset.ready = 'true';
+    touchPowerupBtn.style.setProperty('--powerup-color', POWERUP_INFO.autocatcher.color);
+    touchBoostLabelEl.textContent = 'AUTO';
   } else {
     hudPowerupBtn.dataset.ready = 'false';
     hudPowerupBtn.style.removeProperty('--powerup-color');
     hudPowerupNameEl.textContent = 'EMPTY';
     hudPowerupTimerEl.textContent = 'Hit Energy Phrases';
+
+    touchPowerupBtn.dataset.ready = 'false';
+    touchPowerupBtn.style.removeProperty('--powerup-color');
+    touchBoostLabelEl.textContent = 'BOOST';
+  }
+
+  // Tint touch deck lanes to active stem color
+  const activeStem = STEMS[snap.activeTrack];
+  if (activeStem) {
+    const stemHex = settings.colorblindMode ? activeStem.cbColorHex : activeStem.colorHex;
+    touchDeckEl.style.setProperty('--active-stem-color', stemHex);
   }
 
   // FPS & draw-call telemetry
@@ -469,6 +525,7 @@ function showBanner(title: string, sub: string, colorHex: string): void {
 }
 
 function handlePhaseChange(phase: GamePhase): void {
+  stageContainer.dataset.playing = String(phase === 'playing');
   if (phase === 'title') {
     document.title = 'HYPERFREQ | Multi-Track 3D Rhythm Highway';
     titleScreen.hidden = false;
@@ -480,6 +537,7 @@ function handlePhaseChange(phase: GamePhase): void {
     document.title = `${game.getSelectedSong().title} | HYPERFREQ`;
     titleScreen.hidden = true;
     hudOverlay.hidden = false;
+    updateTouchDeckVisibility();
     void closeDialogSmoothly(pauseDialog);
     void closeDialogSmoothly(resultsDialog);
   } else if (phase === 'paused') {
@@ -531,6 +589,28 @@ btnLaunch.addEventListener('click', () => {
 btnPause.addEventListener('click', () => game.pauseGame());
 hudPowerupBtn.addEventListener('click', () => game.activatePowerUp());
 
+btnTouchToggle.addEventListener('click', () => {
+  const currentlyVisible = computeTouchDeckVisible();
+  settings = {
+    ...settings,
+    touchControls: currentlyVisible ? 'off' : 'always',
+  };
+  applySettingsChange();
+  announce(currentlyVisible ? 'On-screen touch controls hidden.' : 'On-screen touch controls enabled.');
+});
+
+// Auto-reveal touch controls on first touch tap when in 'auto' mode (supports hybrid laptops & tablets)
+window.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (e.pointerType === 'touch' && !detectedTouchPointer) {
+      detectedTouchPointer = true;
+      updateTouchDeckVisibility();
+    }
+  },
+  { passive: true }
+);
+
 document.getElementById('btn-resume')!.addEventListener('click', () => {
   void game.resumeGame();
 });
@@ -552,21 +632,83 @@ document.getElementById('btn-results-menu')!.addEventListener('click', () => {
   game.returnToTitle();
 });
 
-// Touch / pointer on-screen lane controls
-document.querySelectorAll<HTMLButtonElement>('.touch-lane').forEach((btn) => {
+// Multi-touch pointer binding helper with pressed-state tracking + keyboard click support
+function bindMultiTouchButton(btn: HTMLButtonElement, onTrigger: () => void): void {
+  const activePointers = new Set<number>();
+  let lastPointerTriggerMs = 0;
+
+  const releasePointer = (pointerId: number) => {
+    activePointers.delete(pointerId);
+    if (activePointers.size === 0) {
+      btn.dataset.pressed = 'false';
+    }
+  };
+
   btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    const lane = Number(btn.dataset.lane) as 0 | 1 | 2;
-    game.handleLaneInput(lane);
+    activePointers.add(e.pointerId);
+    btn.dataset.pressed = 'true';
+    lastPointerTriggerMs = performance.now();
+    onTrigger();
   });
+
+  btn.addEventListener('pointerup', (e) => releasePointer(e.pointerId));
+  btn.addEventListener('pointercancel', (e) => releasePointer(e.pointerId));
+  btn.addEventListener('pointerleave', (e) => releasePointer(e.pointerId));
+
+  // Allow keyboard Enter/Space activation without double-firing on pointer taps
+  btn.addEventListener('click', () => {
+    if (performance.now() - lastPointerTriggerMs < 350) return;
+    onTrigger();
+  });
+}
+
+document.querySelectorAll<HTMLButtonElement>('.touch-lane').forEach((btn) => {
+  const lane = Number(btn.dataset.lane) as 0 | 1 | 2;
+  bindMultiTouchButton(btn, () => game.handleLaneInput(lane));
 });
 
 document.querySelectorAll<HTMLButtonElement>('.touch-shift').forEach((btn) => {
-  btn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    game.switchTrack(btn.dataset.action === 'track-left' ? -1 : 1);
+  const dir: -1 | 1 = btn.dataset.action === 'track-left' ? -1 : 1;
+  bindMultiTouchButton(btn, () => game.switchTrack(dir));
+});
+
+bindMultiTouchButton(touchPowerupBtn, () => game.activatePowerUp());
+
+// Direct 3D highway swipe gestures: horizontal swipe switches tracks, upward swipe activates Power-Up
+const activeSwipes = new Map<number, { startX: number; startY: number; lastShiftX: number; boostFired: boolean }>();
+
+stageContainer.addEventListener('pointerdown', (e) => {
+  if (game.getPhase() !== 'playing') return;
+  if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+  activeSwipes.set(e.pointerId, {
+    startX: e.clientX,
+    startY: e.clientY,
+    lastShiftX: e.clientX,
+    boostFired: false,
   });
 });
+
+stageContainer.addEventListener('pointermove', (e) => {
+  const swipe = activeSwipes.get(e.pointerId);
+  if (!swipe || game.getPhase() !== 'playing') return;
+
+  const dx = e.clientX - swipe.lastShiftX;
+  const dy = e.clientY - swipe.startY;
+
+  if (Math.abs(dx) >= 36) {
+    game.switchTrack(dx > 0 ? 1 : -1);
+    swipe.lastShiftX = e.clientX;
+    swipe.startY = e.clientY;
+  } else if (!swipe.boostFired && dy <= -54 && Math.abs(dy) > Math.abs(e.clientX - swipe.startX) * 1.4) {
+    swipe.boostFired = true;
+    game.activatePowerUp();
+  }
+});
+
+const clearSwipe = (e: PointerEvent) => activeSwipes.delete(e.pointerId);
+stageContainer.addEventListener('pointerup', clearSwipe);
+stageContainer.addEventListener('pointercancel', clearSwipe);
 
 // Settings inputs
 optOffset.addEventListener('input', () => {
@@ -587,6 +729,14 @@ optSpeed.addEventListener('input', () => {
 });
 optBloom.addEventListener('input', () => {
   settings = { ...settings, bloomIntensity: Number(optBloom.value) / 100 };
+  applySettingsChange();
+});
+optTouchMode.addEventListener('change', () => {
+  settings = { ...settings, touchControls: optTouchMode.value as TouchControlsMode };
+  applySettingsChange();
+});
+optHaptics.addEventListener('change', () => {
+  settings = { ...settings, haptics: optHaptics.checked };
   applySettingsChange();
 });
 optColorblind.addEventListener('change', () => {
@@ -619,7 +769,10 @@ bindSmoothDialogCancel(pauseDialog, () => {
 });
 
 // Resize handling
-window.addEventListener('resize', () => renderer.handleResize());
+window.addEventListener('resize', () => {
+  renderer.handleResize();
+  updateTouchDeckVisibility();
+});
 
 // Efficient background processing (Modern Web Guidance):
 // Pause WebGL render loop when off-screen via contentvisibilityautostatechange + visibilitychange

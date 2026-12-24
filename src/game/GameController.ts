@@ -91,6 +91,7 @@ export class GameController {
   private rafId: number | null = null;
   private lastRafTime = 0;
   private isRenderPaused = false;
+  private touchDeckVisible = false;
   private hudThrottleAccum = 0;
   private noteLookupById = new Map<number, ChartNote>();
 
@@ -178,6 +179,21 @@ export class GameController {
       this.renderer.applyPalette(next.colorblindMode);
       if (this.chart) {
         this.renderer.loadChart(this.chart, next.colorblindMode);
+      }
+    }
+  }
+
+  public setTouchDeckVisible(visible: boolean): void {
+    this.touchDeckVisible = visible;
+  }
+
+  private triggerHaptic(pattern: number | number[]): void {
+    if (!this.settings.haptics || !this.touchDeckVisible) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(pattern);
+      } catch {
+        // Ignore blocked vibrate calls
       }
     }
   }
@@ -450,6 +466,7 @@ export class GameController {
       : STEMS[note.trackIndex].colorInt;
 
     this.synth.playHitSfx(note.lane, judgment);
+    this.triggerHaptic(judgment === 'PERFECT' ? 12 : 8);
     this.renderer.triggerHitEffect(
       note.trackIndex,
       note.lane,
@@ -515,6 +532,7 @@ export class GameController {
     const colorHex = this.settings.colorblindMode ? stem.cbColorHex : stem.colorHex;
 
     this.synth.playPhraseCaptureSfx(this.stats.phraseChain);
+    this.triggerHaptic([16, 24, 32]);
     this.renderer.triggerCaptureWave(phrase.trackIndex, colorInt, this.settings.reducedMotion);
     this.updateStemMixLevels(songTime);
 
@@ -544,6 +562,7 @@ export class GameController {
     const pType = this.storedPowerUp;
     this.storedPowerUp = null;
     this.synth.playPowerUpSfx();
+    this.triggerHaptic([22, 18, 42]);
 
     const songTime = this.getAdjustedSongTime();
     const info = POWERUP_INFO[pType];
@@ -824,6 +843,7 @@ export class GameController {
       autocatcherTrack: this.autocatcherTrack,
       isFreestyle,
       lanePressFlash: this.lanePressFlash,
+      touchDeckVisible: this.touchDeckVisible,
       settings: this.settings,
     });
 

@@ -85,6 +85,7 @@ export interface RenderState {
   autocatcherTrack: number | null;
   isFreestyle: boolean;
   lanePressFlash: [number, number, number];
+  touchDeckVisible?: boolean;
   settings: GameSettings;
 }
 
@@ -908,25 +909,37 @@ export class SceneRenderer {
       this.autocatcherDrone.visible = false;
     }
 
-    // Elevated hero camera framing so Beat Blaster ship sits clearly above bottom stem radar
-    const targetCamX = this.shipX * 0.76;
+    // Elevated hero camera framing so Beat Blaster ship sits clearly above stem radar & touch deck
+    const isPortrait = this.camera.aspect < 0.85;
+    const touchLift = state.touchDeckVisible ? (isPortrait ? 1.95 : 2.25) : 0;
+    const targetCamX = this.shipX * (isPortrait ? 0.92 : 0.76);
     this.camX += (targetCamX - this.camX) * (1 - Math.exp(-9 * dt));
     this.camShake *= Math.exp(-14 * dt);
     const shakeX = reduced ? 0 : (Math.random() - 0.5) * this.camShake;
     const shakeY = reduced ? 0 : (Math.random() - 0.5) * this.camShake;
 
-    const targetFov = state.overdriveActive
-      ? 66
-      : state.sedationActive
-      ? 55
-      : 60 + (reduced ? 0 : audioBands.bass * 2.2);
+    const portraitFovAdd = isPortrait ? 12 : 0;
+    const targetFov =
+      (state.overdriveActive
+        ? 66
+        : state.sedationActive
+        ? 55
+        : 60 + (reduced ? 0 : audioBands.bass * 2.2)) + portraitFovAdd;
     if (Math.abs(targetFov - this.camera.fov) > 0.02) {
       this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-8 * dt));
       this.camera.updateProjectionMatrix();
     }
 
-    this.camera.position.set(this.camX + shakeX, 6.45 + this.shipY * 0.35 + shakeY, 10.4);
-    this.camera.lookAt(this.camX * 0.92, -0.25 + this.shipY * 0.22, -22);
+    this.camera.position.set(
+      this.camX + shakeX,
+      6.45 + touchLift * 0.7 + this.shipY * 0.35 + shakeY,
+      10.4 + touchLift * 1.55
+    );
+    this.camera.lookAt(
+      this.camX * (isPortrait ? 0.98 : 0.92),
+      -0.25 - touchLift * 2.1 + this.shipY * 0.22,
+      -22
+    );
 
     // Track flags (zero allocation)
     this._hasUpcomingFlag.fill(0);
