@@ -677,6 +677,30 @@
       </div>
 
       <div class="dialog-body import-body">
+        <form id="import-url-form" class="import-url-panel">
+          <label for="import-url-input" class="import-url-label">
+            Paste Public Google Flow Music Link
+          </label>
+          <div class="import-url-row">
+            <input
+              id="import-url-input"
+              type="url"
+              class="text-input"
+              placeholder="https://www.flowmusic.app/song/..."
+              autocomplete="url"
+            />
+            <button id="btn-import-url" type="submit" class="btn btn-import-cta">
+              Load Link
+            </button>
+          </div>
+          <p class="import-url-note">
+            Loads public Flow Music tracks instantly across 6 frequency bands. For separated studio
+            stems, drop a downloaded Stems ZIP below.
+          </p>
+        </form>
+
+        <div class="import-divider" aria-hidden="true"><span>OR DROP STEMS / AUDIO FILES</span></div>
+
         <div id="import-dropzone" class="import-dropzone">
           <span class="dropzone-icon" aria-hidden="true">⬇</span>
           <p class="dropzone-headline">Drop Google Flow Music Stems (.zip) or Audio Files</p>

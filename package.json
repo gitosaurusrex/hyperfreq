@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@oddbird/popover-polyfill": "^0.5.0",
+    "@vercel/functions": "^4.0.8",
     "fflate": "^0.8.4",
     "invokers-polyfill": "^0.5.1",
     "three": "^0.174.0"

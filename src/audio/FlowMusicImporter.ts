@@ -17,6 +17,9 @@ export interface DecodedAudioEntry {
 export interface ImportAnalysisDraft {
   id: string;
   title: string;
+  artist?: string;
+  genre?: string;
+  description?: string;
   sourceLabel: string;
   mode: 'stems' | 'single-split';
   bpm: number;
@@ -490,6 +493,127 @@ export async function analyzeFlowMusicFiles(
   };
 }
 
+const FLOW_UUID_RE =
+  /(?:flowmusic\.(?:app|google)\/(?:song|clip|track)\/|clips\/)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+
+export function extractFlowMusicSongId(rawInput: string): string | null {
+  const match = FLOW_UUID_RE.exec(rawInput.trim());
+  return match ? match[1].toLowerCase() : null;
+}
+
+interface FlowSongApiResponse {
+  id: string;
+  title: string;
+  artist: string;
+  genre: string;
+  description: string;
+  durationSec: number | null;
+  audioUrl: string;
+  wavUrl: string | null;
+  imageUrl: string | null;
+  error?: string;
+}
+
+/**
+ * Fetches a public Google Flow Music share link (e.g. https://www.flowmusic.app/song/<uuid>),
+ * reads song metadata via /api/flow-song (with direct media.flowmusic.app CORS fallback),
+ * downloads the public audio stream directly in the browser, and estimates BPM & downbeat.
+ */
+export async function analyzeFlowMusicUrl(
+  rawUrl: string,
+  audioCtx: AudioContext,
+  onProgress: (p: ImportProgress) => void
+): Promise<ImportAnalysisDraft> {
+  const songId = extractFlowMusicSongId(rawUrl);
+  if (!songId) {
+    throw new Error(
+      'Invalid Google Flow Music link. Paste a URL like https://www.flowmusic.app/song/<id>.'
+    );
+  }
+
+  onProgress({ percent: 10, stage: 'Resolving Google Flow Music track metadata…' });
+  await yieldToMain();
+
+  let title = `FLOW ${songId.slice(0, 8).toUpperCase()}`;
+  let artist = 'GOOGLE FLOW MUSIC';
+  let genre = 'Google Flow Music';
+  let description: string | undefined;
+  let audioUrl = `https://media.flowmusic.app/clips/${songId}.m4a`;
+
+  try {
+    const metaRes = await fetch(`/api/flow-song?id=${encodeURIComponent(songId)}`);
+    if (metaRes.ok) {
+      const ct = metaRes.headers.get('content-type') ?? '';
+      if (ct.includes('application/json')) {
+        const meta = (await metaRes.json()) as FlowSongApiResponse;
+        if (meta.title) title = meta.title.slice(0, 38).toUpperCase();
+        if (meta.artist) artist = meta.artist.toUpperCase();
+        if (meta.genre) genre = meta.genre;
+        if (meta.description) description = meta.description;
+        if (meta.audioUrl) audioUrl = meta.audioUrl;
+      }
+    } else if (metaRes.status === 404) {
+      const errData = (await metaRes.json().catch(() => ({}))) as { error?: string };
+      throw new Error(errData.error ?? 'Track not found or set to Private on Google Flow Music.');
+    }
+  } catch (err) {
+    // Re-throw explicit private/404 errors; otherwise fall back to direct CORS audio URL
+    if (err instanceof Error && /private|not found/i.test(err.message)) {
+      throw err;
+    }
+  }
+
+  onProgress({ percent: 34, stage: `Downloading audio stream (${title})…` });
+  await yieldToMain();
+
+  const audioRes = await fetch(audioUrl, { mode: 'cors' });
+  if (!audioRes.ok) {
+    throw new Error(
+      `Could not download public audio stream (HTTP ${audioRes.status}). Make sure the Flow Music song is set to Public, or download its Stems ZIP and drop it below.`
+    );
+  }
+
+  const audioBytes = await audioRes.arrayBuffer();
+  onProgress({ percent: 68, stage: 'Decoding Flow Music audio…' });
+  await yieldToMain();
+
+  let buffer: AudioBuffer;
+  try {
+    buffer = await audioCtx.decodeAudioData(audioBytes);
+  } catch {
+    throw new Error('Browser could not decode that audio stream. Try downloading WAV/MP3 stems instead.');
+  }
+
+  onProgress({ percent: 84, stage: 'Detecting BPM & beat grid…' });
+  await yieldToMain();
+
+  const { bpm, downbeatOffsetSec } = estimateBpmAndOffset(buffer);
+
+  onProgress({ percent: 100, stage: 'Analysis complete!' });
+
+  return {
+    id: `flow-url-${songId}`,
+    title,
+    artist,
+    genre,
+    description,
+    sourceLabel: `flowmusic.app/song/${songId.slice(0, 8)}…`,
+    mode: 'single-split',
+    bpm,
+    downbeatOffsetSec,
+    durationSec: buffer.duration,
+    entries: [
+      {
+        id: 'master-0',
+        fileName: `${title} (Flow Music Stream)`,
+        buffer,
+        assignedStem: 'drums',
+      },
+    ],
+    masterBuffer: buffer,
+  };
+}
+
 /**
  * Builds a complete playable SongDefinition + auto-charted 6-track MusicalEvents from a draft.
  * Fast enough to re-run whenever the user adjusts BPM or reassigns stem slots!
@@ -601,10 +725,12 @@ export async function buildImportedSongDefinition(
   return {
     id: draft.id,
     title: draft.title,
-    artist: 'GOOGLE FLOW IMPORT',
-    genre: draft.mode === 'stems' ? `${draft.entries.length}-Stem Import` : '6-Band Audio Split',
+    artist: draft.artist ?? 'GOOGLE FLOW IMPORT',
+    genre:
+      draft.genre ??
+      (draft.mode === 'stems' ? `${draft.entries.length}-Stem Import` : '6-Band Audio Split'),
     bpm: draft.bpm,
-    keyName: 'Custom Audio',
+    keyName: draft.mode === 'stems' ? 'Multi-Stem' : 'Flow Stream',
     rootMidi: 60,
     scaleIntervals: [0, 2, 3, 5, 7, 8, 10],
     totalBars,
@@ -612,9 +738,10 @@ export async function buildImportedSongDefinition(
     secondaryHex: '#00e5ff',
     difficultyRating,
     description:
-      draft.mode === 'stems'
+      draft.description ??
+      (draft.mode === 'stems'
         ? `Imported ${draft.entries.length} real stems from ${draft.sourceLabel}. Capture phrases to unmute each studio stem live!`
-        : `Imported stereo audio (${draft.sourceLabel}) split across 6 reactive frequency bands for multi-track play.`,
+        : `Imported stereo audio (${draft.sourceLabel}) split across 6 reactive frequency bands for multi-track play.`),
     sections,
     stemEvents,
     freestyleBars,

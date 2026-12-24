@@ -1,5 +1,6 @@
 import {
   analyzeFlowMusicFiles,
+  analyzeFlowMusicUrl,
   buildImportedSongDefinition,
   ImportAnalysisDraft,
 } from '../audio/FlowMusicImporter';
@@ -17,6 +18,9 @@ export class ImportController {
   private callbacks: ImportCallbacks;
 
   private dialog: HTMLDialogElement;
+  private urlForm: HTMLFormElement;
+  private urlInput: HTMLInputElement;
+  private btnImportUrl: HTMLButtonElement;
   private dropzone: HTMLElement;
   private fileInput: HTMLInputElement;
   private progressWrap: HTMLElement;
@@ -42,6 +46,9 @@ export class ImportController {
     this.callbacks = callbacks;
 
     this.dialog = document.getElementById('import-dialog') as HTMLDialogElement;
+    this.urlForm = document.getElementById('import-url-form') as HTMLFormElement;
+    this.urlInput = document.getElementById('import-url-input') as HTMLInputElement;
+    this.btnImportUrl = document.getElementById('btn-import-url') as HTMLButtonElement;
     this.dropzone = document.getElementById('import-dropzone')!;
     this.fileInput = document.getElementById('import-file-input') as HTMLInputElement;
     this.progressWrap = document.getElementById('import-progress-wrap')!;
@@ -74,6 +81,14 @@ export class ImportController {
   }
 
   private bindEvents(): void {
+    this.urlForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const rawUrl = this.urlInput.value.trim();
+      if (rawUrl) {
+        void this.handleUrl(rawUrl);
+      }
+    });
+
     this.fileInput.addEventListener('change', () => {
       const files = Array.from(this.fileInput.files ?? []);
       this.fileInput.value = '';
@@ -155,6 +170,36 @@ export class ImportController {
   private clearError(): void {
     this.errorEl.textContent = '';
     this.errorEl.hidden = true;
+  }
+
+  private async handleUrl(rawUrl: string): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.clearError();
+    this.reviewEl.hidden = true;
+    this.btnAdd.disabled = true;
+    this.btnPlay.disabled = true;
+    this.btnImportUrl.disabled = true;
+
+    try {
+      this.setProgress(4, 'Connecting to Google Flow Music…');
+      const ctx = await this.synth.ensureContext();
+      const draft = await analyzeFlowMusicUrl(rawUrl, ctx, (p) =>
+        this.setProgress(p.percent, p.stage)
+      );
+      this.currentDraft = draft;
+      this.renderDraftReview(draft);
+      this.callbacks.onAnnounce(
+        `Loaded ${draft.title} at ${draft.bpm} BPM from Google Flow Music.`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load Flow Music link.';
+      this.showError(msg);
+      this.callbacks.onAnnounce(`Import error: ${msg}`);
+    } finally {
+      this.busy = false;
+      this.btnImportUrl.disabled = false;
+    }
   }
 
   private async handleFiles(files: File[]): Promise<void> {
